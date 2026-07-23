@@ -1,0 +1,102 @@
+{
+  "theme": "dark",
+  "typography": {
+    "fonts": {
+      "headings": "Azeret Mono",
+      "body": "Chivo",
+      "mono": "Azeret Mono",
+      "installation_command": "Use Google Fonts for Azeret Mono and Chivo"
+    },
+    "hierarchy": {
+      "h1": "text-4xl tracking-tighter uppercase font-bold",
+      "h2": "text-2xl tracking-tight uppercase font-medium",
+      "h3": "text-lg tracking-tight uppercase",
+      "body": "text-sm leading-relaxed",
+      "labels": "text-xs tracking-[0.2em] uppercase font-bold text-muted-foreground",
+      "logs": "text-xs font-mono leading-tight"
+    },
+    "rules": [
+      "Never use Inter, Roboto, or standard sans fonts for headings.",
+      "Headings must use tight letter spacing.",
+      "Overlines/Labels must be uppercase, tiny, with wide spacing.",
+      "Do not center-align text. Always left-align for a serious operational console feel."
+    ]
+  },
+  "colors": {
+    "archetype": "RETRO-FUTURISM (The 'Terminal' Look) mixed with SWISS BRUTALISM",
+    "palette": {
+      "background": "#050505",
+      "foreground": "#FFFFFF",
+      "surface": "#0A0A0A",
+      "surface_hover": "#141414",
+      "border": "#262626",
+      "primary": "#FF4500",
+      "primary_foreground": "#FFFFFF",
+      "success": "#00FF41",
+      "muted": "#A3A3A3"
+    },
+    "rules": [
+      "Dark mode only. No light theme toggle required for this operational console.",
+      "Never use pure black or grey without intention. Stick to the deepest void black for background.",
+      "No gradients anywhere. Use flat, solid colors.",
+      "The primary color is an aggressive Safety Orange (#FF4500) meant only for the main EXECUTE action. Do not overuse it.",
+      "Logs should utilize Terminal Green (#00FF41) for success messages and neutral grey for processing messages."
+    ]
+  },
+  "visual_enhancers": {
+    "surface_strategy": "GRID BORDERS & TERMINAL LOOK",
+    "borders": "Expose the skeleton. Use 1px solid borders (border-neutral-800) to separate sections rather than floating cards. Max border-radius: 0px (rounded-none).",
+    "shadows": "No soft shadows. Use harsh 1px inner highlights (box-shadow: inset 0 0 0 1px rgba(255,255,255,0.1)) for interactive elements.",
+    "textures": "Optional repeating-linear-gradient (scanlines) on the log panel for retro-terminal feel.",
+    "effects": "For the prominent Execute button, use a sharp 1px border, vivid background, and an inner glow."
+  },
+  "grids_and_layouts": {
+    "strategy": "MODE B: High Density Grid (Asymmetric)",
+    "desktop": "grid-cols-12 gap-0 border-collapse. Left area (Config): col-span-7 or 8. Right area (Logs & Status): col-span-5 or 4, sticky or fixed height matching viewport.",
+    "spacing": "Dense but structured. Use generous padding inside sections (p-6 or p-8) but tight grouping for inputs.",
+    "alignment": "Strictly left-aligned. No symmetry.",
+    "panels": {
+      "left_panel": "Steps 1 to 4 flowing vertically, separated by horizontal 1px borders.",
+      "right_panel": "Connected Account Status on top, filling the remaining height with a pure monospace Log/Progress terminal."
+    }
+  },
+  "component_usage": {
+    "cards": "DO NOT use generic Shadcn cards with rounded corners and soft shadows. Build custom raw div structures with border-r, border-b.",
+    "buttons": "Sharp edges (rounded-none). The Execute button must be massive, high-contrast (Orange background, white text), bold typography.",
+    "inputs_textareas": "Flat backgrounds (bg-black/50), sharp 1px borders, focus state must have higher contrast (focus:border-primary, focus:ring-1 focus:ring-primary).",
+    "icons": "Use lucide-react or phosphor-icons. Keep them sparse, functional, not decorative."
+  },
+  "motion": {
+    "interactions": "Hover states must lighten the background slightly (e.g., bg-[#141414]).",
+    "execute_button": "Active state must visibly press down (translate-y-[2px]) to feel mechanically satisfying.",
+    "logs": "New log entries should slide up smoothly. Avoid over-animating the layout."
+  },
+  "accessibility": {
+    "contrast": "Maintain WCAG AA minimums. White text on void black is maximum contrast.",
+    "focus": "Always use explicit focus states. Do not rely on default browser outlines.",
+    "testing": "All interactive elements MUST include data-testid attributes (e.g., data-testid='execute-all-btn', data-testid='api-id-input')."
+  },
+  "instructions_to_main_agent": {
+    "tailwind_config": "Update tailwind.config.js to include Azeret Mono and Chivo in the fontFamily section. Remove default rounded corners by setting radius to '0rem'. Update the color variables in index.css to match the deepest black and Safety Orange.",
+    "icons_setup": "yarn add lucide-react (if not already present).",
+    "component_creation": "Build custom components for the layout (e.g., StepContainer, TerminalLog) instead of forcing Shadcn Card wrappers."
+  },
+  "UNIVERSAL GUIDELINES FOR MAIN AGENT": [
+    "You tend to converge toward generic, 'on distribution' outputs. In frontend design, this creates what users call the 'AI slop' aesthetic. Avoid this: make creative, distinctive frontends that surprise and delight.",
+    "Dark colors look good when used independently without gradients. DO NOT use dark colors as gradients.",
+    "Don't make generic centered layouts, simplistic gradients, and uniform styling.",
+    "Create depth through layered design elements with z-index hierarchy.",
+    "Use glass-morphism effects with backdrop filters (12-24px blur) where appropriate, though flat solid is preferred here.",
+    "You MUST NOT apply universal transition. Eg: transition: all. This results in breaking transforms. Always add transitions for specific interactive elements like button, input excluding transforms.",
+    "You MUST NOT center align the app container, ie do not add .App { text-align: center; } in the css file. This disrupts the human natural reading flow of text.",
+    "Always use modern button styles like pill-shaped, or sharp button with interaction animations & color relevant to the app style. (For this app, use sharp buttons).",
+    "NEVER: use AI assistant Emoji characters like 🤖🧠💭💡🔮🎯 etc for icons.",
+    "Every interaction needs micro-animations - hover states, transitions, parallax effects, and entrance animations. Static = dead.",
+    "Use 2-3x more spacing than feels comfortable. Cramped designs look cheap.",
+    "Subtle grain textures, noise overlays, custom cursors, selection states, and loading animations: separates good from extraordinary.",
+    "Prioritize using pre-existing components from src/components/ui when applicable, but customize their border-radius and shadows to match.",
+    "Create new components that match the style and conventions of existing components when needed.",
+    "Use sonner for toasts. Sonner component are located in /app/src/components/ui/sonner.tsx.",
+    "All interactive and key informational elements MUST include a data-testid attribute."
+  ]
+}

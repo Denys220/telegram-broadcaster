@@ -1,0 +1,48 @@
+{
+  "summary": "Post-refactor regression verification (pure refactor iteration, no behavior change). Backend: 49/49 pytest tests PASSED (added new /app/backend/tests/test_helpers.py with 22 tests for the extracted pure helpers; all 27 pre-existing tests in test_tg_automation.py, test_parse_and_helpers.py, test_accounts_endpoints.py remain green). Frontend: all data-testids present, brand 'Мягкое облако' visible, pink linear-gradient body background applied, execute-btn auto-enabled (existing authorized account +18402491568), phone stripping preview verified, add-account button text toggles 'Добавить аккаунт' ↔ 'Скрыть форму' and api-id-input mounts/unmounts accordingly, 'Войти' button on unauthorized chip opens showAddForm with phone pre-populated. ZERO console errors, ZERO console warnings on load.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "server.py:686/691", "issue": "Carry-over: FastAPI @app.on_event('startup'|'shutdown') is deprecated — should migrate to lifespan handlers. Emits DeprecationWarning in tests."},
+      {"endpoint": "CORSMiddleware", "issue": "Carry-over: allow_credentials=True with allow_origins default '*' is an invalid combination per CORS spec; browsers will silently ignore credentials."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_helpers.py",
+    "/app/backend/tests/test_tg_automation.py",
+    "/app/backend/tests/test_parse_and_helpers.py",
+    "/app/backend/tests/test_accounts_endpoints.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "None blocking. Optional carry-over cleanup: migrate on_event to lifespan handlers; tighten CORS origins when using credentials; store api_hash encrypted or in a secret store."
+  ],
+  "critical_code_review_comments": [
+    "server.py is now 710 lines — still under the 700 threshold but growing. If additional helpers get added, consider splitting into server/{app.py, telegram_client.py, flow.py, helpers.py} modules.",
+    "_execute_flow was refactored well: coordinator now ~30 lines, per-group pipeline in _process_group. However, _load_filtered_contacts is defined AFTER _execute_flow but called from within it — works because of runtime lookup, but reads awkwardly. Move it above _execute_flow for readability.",
+    "_apply_username_once is only called by _assign_public_username — the extraction is fine but the retry-on-race dance is duplicated (call → catch UsernameOccupied → resolve again → call). Could be consolidated with a simple loop.",
+    "_random_suffix now correctly uses `secrets` (imported as `_secrets`); verified by inspecting source and by TestRandomSuffix.test_uses_secrets_module. Good fix.",
+    "Frontend App.js down from 488→~500 lines but complexity is way lower now that AddAccountForm, AccountChip, LogView, StatusPanel, Step are extracted. Nice split.",
+    "constants.js is a good addition (ACCOUNTS_POLL_MS=6000, TASK_POLL_MS=1200). Consider also extracting DEFAULT_MESSAGE / DEFAULT_PEOPLE / DEFAULT_GROUP_TEMPLATE from App.js line 21–23 into constants.js for consistency.",
+    "reportError() logs to console.error AND pushes to local log — good; the previously silent catch blocks are all fixed.",
+    "logKey() and logLevelClass() extracted to lib/format.js — no more nested ternaries in JSX. Good.",
+    "The DELETE /api/telegram/accounts endpoint remains idempotent (returns ok:true for unknown phones) — still consider returning 404 for stricter REST semantics (previously flagged, unchanged this iteration).",
+    "GET /api/telegram/accounts still opens a Telethon client for every stored credential on every 6s poll — same scaling concern as iteration_3 (unchanged this iteration)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_helpers.py (created — 22 unit tests for new pure helpers, tunables, and refactor wiring)",
+    "/app/test_reports/pytest/pytest_results.xml (regenerated)"
+  ],
+  "success_rate": {"backend": "100% (49/49)", "frontend": "100% of requested flows"},
+  "test_credentials": "None — real Telegram login not exercised. Seed accounts +380111111111 / +380222222222 preserved. Authorized session +18402491568 (Проверка водоснабжения) preserved untouched.",
+  "seed_data_creation": "None (test_helpers.py is pure-function only, no HTTP or DB writes). test_accounts_endpoints.py continues to upsert then delete +380333333333 and +380444444444 leaving state unchanged.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend has 4 pytest modules totaling 49 tests, all green. New test file /app/backend/tests/test_helpers.py covers every new pure helper. server.py refactor is behavior-preserving: _parse_people output shape unchanged (verified by both old and new tests), phone segments never leak, secrets module confirmed in _random_suffix. Frontend refactor split App.js into components/{Step,LogView,AccountChip,AddAccountForm,StatusPanel} + lib/format + constants — every data-testid from prior iterations still exists and interactive; add-account form is conditionally mounted (api-id-input NOT in DOM until add-account-btn is clicked); 'Войти' on unauthorized chip opens add form with phone pre-populated. Console clean.",
+  "rca of the issue": "N/A — pure refactor, no bugs found. Full pytest + Playwright regression matches iteration_3 behavior 1:1."
+}

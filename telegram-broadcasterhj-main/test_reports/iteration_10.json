@@ -1,0 +1,98 @@
+{
+  "summary": "Backend verification of iteration-10 fast-pipeline speed optimization: (1) four new coroutines exist in server.py — _assign_public_username_fast, _upload_avatar_once, _apply_avatar_cached, _process_group_fast; (2) _assign_public_username_fast skips CheckUsernameRequest and handles UsernameOccupiedError/UsernameInvalidError; (3) _process_group_fast does 1 sequential CreateChannelRequest and then asyncio.gather()s all five parallel helpers (_set_history_visible, _invite_filtered_users, _assign_public_username_fast, _apply_avatar_cached, _send_group_message); (4) _create_supergroup no longer invokes _set_history_visible / TogglePreHistoryHidden — moved to the parallel batch; (5) bot._run_pipeline calls _upload_avatar_once ONCE before the loop, delegates each iteration to _process_group_fast, and the inter-group delay is now asyncio.sleep(0) (yield only, no artificial delay). Legacy sequential helpers (_apply_avatar, _assign_public_username, _process_group) are still present for backwards compatibility. End-to-end concurrency proof via AsyncMock TelegramClient: all 6 RPCs fire and total wall-time is <100ms (vs 120ms sequential baseline at 20ms/RPC) — confirms concurrent execution. All 139 pytest cases pass. Two pre-existing test files (test_history_visible.py + test_speed_and_message_format.py) were updated per the agent-to-agent note because they hardcoded the old sequential architecture.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "server.py", "issue": "Still 859 lines (>700 threshold) — same finding as iterations 7/8/9. Splitting into router/tg_flow/people_parser modules recommended."},
+      {"endpoint": "server.py:824,835", "issue": "Still uses deprecated @app.on_event('startup'/'shutdown'). Migrate to FastAPI lifespan handlers."},
+      {"endpoint": "asyncio background tasks", "issue": "supervisor backend.err.log still shows 'Task was destroyed but it is pending!' at supervisor reload — likely _bot_task not awaited during shutdown. Non-fatal but noisy."},
+      {"endpoint": "bot.py:512", "issue": "Stale user-facing hint text still tells operator that bot appends 'ФИО: <NAME> <DOB>' — but the actual appended line has no 'ФИО:' prefix since iteration_9. Cosmetic mismatch."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "verifications": {
+    "new_coroutines_exist": {
+      "_assign_public_username_fast": true,
+      "_upload_avatar_once": true,
+      "_apply_avatar_cached": true,
+      "_process_group_fast": true
+    },
+    "assign_public_username_fast_source": {
+      "no_CheckUsernameRequest_in_code": true,
+      "has_UpdateUsernameRequest": true,
+      "handles_UsernameOccupiedError": true,
+      "handles_UsernameInvalidError": true
+    },
+    "process_group_fast_source": {
+      "uses_asyncio_gather": true,
+      "all_five_parallel_helpers_present": ["_set_history_visible", "_invite_filtered_users", "_assign_public_username_fast", "_apply_avatar_cached", "_send_group_message"],
+      "create_supergroup_before_gather": true
+    },
+    "create_supergroup_source": {
+      "no_longer_calls_set_history_visible": true,
+      "no_TogglePreHistoryHidden": true
+    },
+    "bot_run_pipeline_source": {
+      "calls_process_group_fast_per_iteration": true,
+      "uploads_avatar_once_before_loop": true,
+      "no_inter_group_delay": true,
+      "sleep_0_yield_present": true
+    },
+    "upload_avatar_once_behavior": {
+      "none_path_returns_None_without_calling_client": true,
+      "nonexistent_path_returns_None_without_calling_client": true
+    },
+    "apply_avatar_cached_behavior": {
+      "photo_None_is_noop_client_not_called": true,
+      "photo_present_calls_edit_photo": true
+    },
+    "end_to_end_concurrency_proof": {
+      "all_6_RPCs_fired": ["CreateChannelRequest", "TogglePreHistoryHiddenRequest", "InviteToChannelRequest", "UpdateUsernameRequest", "EditPhotoRequest", "send_message"],
+      "elapsed_less_than_100ms": true,
+      "sequential_baseline_would_be_120ms_at_20ms_per_RPC": true,
+      "concurrency_confirmed": true
+    },
+    "legacy_sequential_helpers_still_present": ["_apply_avatar", "_assign_public_username", "_process_group", "_create_supergroup", "_set_history_visible", "_invite_filtered_users", "_send_group_message"],
+    "regression": {
+      "_build_message_no_FIO": true,
+      "server_GROUP_INTERVAL_SEC": 0.3,
+      "_set_history_visible_still_uses_TogglePreHistoryHidden": true,
+      "history_visible_still_set_but_in_parallel_batch": true
+    },
+    "bot_module_imports_cleanly": true,
+    "bot_polling_log_fresh": "2026-07-22 10:23:09 - aiogram.dispatcher - INFO - Run polling for bot @Botemanormbot id=8849939745 - 'Hakerbliyha'",
+    "api_root_status": 200,
+    "pytest_total": "139 passed, 0 failed"
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_fast_pipeline.py",
+    "/app/backend/tests/test_history_visible.py",
+    "/app/backend/tests/test_speed_and_message_format.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "server.py — split into router / tg_flow / people_parser modules (still 859 lines, >700 threshold).",
+    "server.py — migrate deprecated @app.on_event('startup'/'shutdown') to FastAPI lifespan handlers.",
+    "Investigate the noisy 'Task was destroyed but it is pending!' asyncio warning at supervisor reload (still open from iteration_9).",
+    "bot.py:512 — stale hint text still references 'ФИО:' prefix (open from iteration_9).",
+    "Consider deleting the now-unused legacy _process_group / _apply_avatar / _assign_public_username helpers once you're confident the fast path is stable. They still work but no code path in bot.py calls them."
+  ],
+  "critical_code_review_comments": [
+    "Fast-pipeline architecture is clean: exactly 1 sequential RPC (Create) + 5 parallel RPCs via asyncio.gather with return_exceptions=True (so one failing sub-step won't abort the others).",
+    "_process_group_fast lacks the try/except wrapper that _process_group has around _create_supergroup — a create failure will now bubble out of _process_group_fast and be caught by bot._run_pipeline's per-group try/except (which does save_checkpoint + error message). Functionally equivalent but slightly different error-attribution in logs.",
+    "_upload_avatar_once returns None on both 'no path' and 'upload exception' paths — the caller can't distinguish 'no avatar configured' vs 'upload failed'. Fine for now (both cases result in the same 'no photo' behavior downstream in _apply_avatar_cached).",
+    "The fast-path _assign_public_username_fast swallows UsernameOccupiedError/UsernameInvalidError silently (bare `continue`) — no log per attempt. If all candidates are exhausted the outer 'Could not find an available username after retries' warning is logged. This is a reasonable trade-off for speed but slightly reduces debuggability if a specific pattern of failure needs post-mortem."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_fast_pipeline.py (NEW — 9 test classes, 21 tests: coroutine-existence, source-level guarantees for 4 new helpers, _upload_avatar_once/apply_avatar_cached behavior, end-to-end concurrency proof, regression checks).",
+    "/app/backend/tests/test_history_visible.py (renamed test_create_supergroup_calls_set_history_visible_after_create -> test_process_group_fast_calls_set_history_visible_after_create — the toggle is no longer inside _create_supergroup; it's now in _process_group_fast's parallel gather).",
+    "/app/backend/tests/test_speed_and_message_format.py (updated TestGroupIntervalTuning.test_bot_pipeline_sleep_is_0_3 -> test_bot_pipeline_sleep_is_yield_only; updated TestResolveInputUsersHelper.test_pipeline_resolves_once_before_loop to look for _process_group_fast(...invite_peers...) since bot.py no longer calls _invite_filtered_users directly)."
+  ],
+  "success_rate": {"backend": "100% (139/139 pytest)", "frontend": "N/A (skipped per request)"},
+  "test_credentials": "N/A — pure unit / source-inspection / mock tests.",
+  "seed_data_creation": "None — mock-only.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Iteration-10 fast pipeline verified. Per-group flow is now: 1 sequential await _create_supergroup(c, title, task_id) then asyncio.gather(_set_history_visible, _invite_filtered_users, _assign_public_username_fast, _apply_avatar_cached, _send_group_message, return_exceptions=True). bot._run_pipeline uploads avatar ONCE (uploaded_photo = await _upload_avatar_once(...)) before the group loop and passes both invite_peers and uploaded_photo into _process_group_fast on every iteration. Legacy helpers (_process_group, _apply_avatar, _assign_public_username) are still present but unused by bot.py. asyncio.sleep(0.3) is GONE — replaced with asyncio.sleep(0). All 139 pytest cases pass. Same 4 minor findings as iteration_9 remain open (server.py size, on_event deprecation, task-destroyed warning, bot.py:512 stale hint).",
+  "rca of the issue": "Not a bug — pure speed optimization. The 2 test-file edits (test_history_visible.py + test_speed_and_message_format.py) were required because those tests hardcoded the pre-iteration-10 architecture: (a) _set_history_visible was called inside _create_supergroup (now moved to _process_group_fast's parallel batch); (b) _invite_filtered_users was called directly in bot._run_pipeline (now delegated to _process_group_fast). Both were updated per the agent-to-agent context note."
+}

@@ -1,0 +1,39 @@
+{
+  "summary": "Backend-only verification of the 'Chat history for new members: Visible' surgical fix. All static wiring checks pass, new pytest unit tests (4/4) pass, and the full backend suite still passes 76/76. Bot @Botemanormbot verified live via Telegram getMe and fresh polling logs.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/telegram/execute", "issue": "Regression note: unauthenticated call with a phone that has no api_id/api_hash returns 400 ('Missing api_id/api_hash for this phone'), not 401. 401 is only returned when credentials exist but the session isn't authorized. This is pre-existing behavior in _get_client() → HTTPException(400) firing before is_user_authorized() is reached. Endpoint is still non-crashing and rejects the request; no regression from this fix."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "verifications": {
+    "helper_exists": true,
+    "helper_uses_TogglePreHistoryHiddenRequest": true,
+    "helper_uses_enabled_False": true,
+    "create_supergroup_calls_helper_after_CreateChannelRequest": true,
+    "pytest_total": "76 passed, 0 failed",
+    "bot_getMe": {"ok": true, "username": "Botemanormbot", "id": 8849939745, "first_name": "Hakerbliyha"},
+    "supervisor_polling_log_match": "2026-07-22 06:00:00,746 - aiogram.dispatcher - INFO - Run polling for bot @Botemanormbot id=8849939745 - 'Hakerbliyha'"
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_history_visible.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py is 762 lines — approaching the 700-line threshold; consider splitting Telethon flow helpers into a separate module (e.g. tg_flow.py) in a future refactor.",
+    "@app.on_event('startup'/'shutdown') is deprecated by FastAPI; migrate to lifespan handlers to silence DeprecationWarning (non-blocking).",
+    "_set_history_visible swallows all exceptions and only logs a warning. This is acceptable since chat-history visibility is a nice-to-have not a hard failure, but it means the operator won't get a task-level 'failed' status if Telegram rejects the toggle (e.g. flood wait). Consider re-raising FloodWaitError so _retry can back off, while still swallowing benign errors."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_history_visible.py (new)"
+  ],
+  "success_rate": {"backend": "100% (76/76 pytest)", "frontend": "N/A (skipped per request)"},
+  "test_credentials": "N/A — helper tested via mocked Telethon client; no real Telegram session was invoked.",
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Fix is in place: _set_history_visible helper at /app/backend/server.py:494 uses functions.channels.TogglePreHistoryHiddenRequest(channel=input_channel, enabled=False). _create_supergroup at line 479 calls it right after CreateChannelRequest and before returning. Bot @Botemanormbot is live and polling. If retesting live behavior, do NOT run /api/telegram/execute with a real phone — the running Telethon session belongs to the operator.",
+  "rca of the issue": "Not a bug — this was a feature request. Telethon's CreateChannelRequest creates supergroups with pre_history_hidden=True by default (Hidden). Operator wanted new members to see prior chat history (Visible). Fix: call channels.TogglePreHistoryHiddenRequest(enabled=False) immediately after creation. Note the semantic inversion — 'enabled=False' on this Telegram flag means history IS visible to new members."
+}

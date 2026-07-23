@@ -1,0 +1,47 @@
+{
+  "summary": "Backend-only iteration verifying the new Telegram-bot-first UX and the operator spec changes (compact ФИО parser, single-line ФИО message format, no auto-numbering of group titles). 72/72 pytest tests PASS across 5 modules. Bot polling confirmed running against @Botemanormbot (id=8849939745). One real regression found and fixed: the new DOB-regex branch in _parse_person_line left trailing separator chars ('|', ',') on the extracted name for the backward-compat pipe/comma/tab formats — the fix was a one-char change in .strip() to also strip '|,' — verified by re-running full pytest suite green.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "server._parse_person_line", "issue": "REGRESSION FIXED IN THIS ITERATION: after adding the compact-format DOB-regex branch, the old separator-based inputs ('John | 01.01.2000 | +380', 'John, 01.01.2000, +380') were producing name='John |' / 'John,' because the trailing separator was not being stripped. Fix: extend .strip() to include '|,' — 1-line change on server.py line 414. Verified: 8 previously failing tests now green."},
+      {"endpoint": "server.py:711/722 (@app.on_event)", "issue": "Carry-over from iteration_4: FastAPI on_event is deprecated — migrate to lifespan handler. Emits DeprecationWarning."},
+      {"endpoint": "CORSMiddleware", "issue": "Carry-over: allow_credentials=True with '*' origins is an invalid CORS combination — browsers will silently drop credentials."},
+      {"endpoint": "bot polling (aiogram)", "issue": "Non-issue but visible in logs: on backend hot-reload, aiogram briefly logs 'Failed to fetch updates — ServerDisconnectedError' as it tears down the long-poll socket. Self-recovers within 2s on the new worker; not a defect."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_bot_and_spec.py",
+    "/app/backend/tests/test_helpers.py",
+    "/app/backend/tests/test_parse_and_helpers.py",
+    "/app/backend/tests/test_accounts_endpoints.py",
+    "/app/backend/tests/test_tg_automation.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "None blocking. Optional: migrate on_event->lifespan; tighten CORS allow_origins when using credentials; consolidate the two username-race retry paths in _assign_public_username."
+  ],
+  "critical_code_review_comments": [
+    "server._parse_person_line — the compact-format branch now runs BEFORE the separator fallback. That was fine for the new 'ФИО:' input but silently regressed the pipe/comma formats because the regex chops the line at the DOB position and leaves the trailing separator on the name. Now fixed via strip('|,'), but consider a cleaner approach: if any known separator is present in the line, use the fallback path first; else use the DOB-regex path. That avoids relying on strip() coverage.",
+    "bot.py — build_dispatcher() is 300+ lines and defines every handler as a closure. Handlers can't be unit-tested in isolation. Consider splitting into modules bot/handlers/login.py, bot/handlers/content.py, bot/handlers/pipeline.py.",
+    "bot.py — _run_and_report calls _process_group inside _lock(phone) but the outer while loop can crash between groups and the caller only sees the exception at the end. Consider a per-group try/except so partial failures still emit a status message.",
+    "bot.py — DEFAULT_API_ID / DEFAULT_API_HASH read at import time (line 62-63). If they aren't set when bot.py is imported (e.g. tests running before .env is loaded), the on_connect handler will silently reject users. Prefer reading them lazily inside the handler.",
+    "server.py — the _fetch_contacts path via functions.contacts.GetContactsRequest is correct for Telethon 1.44, but note that supergroup member invitations still use InviteToChannelRequest which has a hard cap of 50 users per call. The current loop doesn't chunk — will silently fail if filtered contact count > 50.",
+    "server.py — _group_title placeholder detection is a plain substring check for '{n}' which will misfire on inputs like 'Group {name}' (contains '{n' followed by 'ame}'). Not a real concern today but tighten the regex if group names get richer.",
+    "server.py:711 — the FastAPI startup handler imports bot lazily but keeps a hard reference at module scope inside bot.py (_bot, _bot_task) — reload safety depends on stop_bot being awaited, which is fine but flaky under uvicorn --reload (see 'ServerDisconnectedError' bursts in logs).",
+    "requirements.txt sanity-check not performed this run — assume aiogram==3.30.0 pin per iteration description."
+  ],
+  "updated_files": [
+    "/app/backend/server.py — 1-char fix in _parse_person_line strip set to include '|,' (fixes 8 regressions in backwards-compat tests).",
+    "/app/backend/tests/test_helpers.py — updated TestBuildMessage.test_with_person_appends_fio_single_line (new spec) and TestGroupTitle (no auto-numbering, plus new placeholder-still-interpolates case).",
+    "/app/backend/tests/test_bot_and_spec.py — CREATED. 21 new tests covering bot.py import surface, dispatcher wiring (>=10 handlers, all commands referenced), env vars populated, new compact ФИО parser (single & multi-line, case variants, no phone leak), backwards-compat pipe/comma/tab, new single-line _build_message format, _group_title no auto-numbering.",
+    "/app/test_reports/pytest/pytest_results.xml — regenerated (72 tests, all passing)."
+  ],
+  "success_rate": {"backend": "100% (72/72)", "frontend": "not tested (backend-only iteration)"},
+  "test_credentials": "None — no real Telegram login exercised. Seed accounts +380111111111 / +380222222222 persisted (unauthorized). Authorized session +18402491568 preserved untouched.",
+  "seed_data_creation": "test_accounts_endpoints.py upserts and deletes +380333333333 and +380444444444 (self-cleanup, leaves DB in prior state).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend suite is now 72 tests across 5 files, all green. Bot polling live (aiogram 3.30.0 against @Botemanormbot). The compact 'ФИО: NAME DOB PHONE / PHONE' format is fully covered by test_bot_and_spec.TestParsePeopleCompactFIOFormat — phones NEVER leak. _build_message uses single-line 'ФИО: <name> <dob>' format (no more 'Full Name:' / 'Date of Birth:' labels). _group_title without '{n}' returns template AS-IS for every idx. One deterministic bug was fixed in-place: server._parse_person_line strip('|,') so pipe/comma inputs don't retain trailing separator. If new parser inputs are added, prefer routing them through _split_person_line first (separator-based) and fall back to the DOB regex, to avoid the same class of bug.",
+  "rca of the issue": "REGRESSION #1 (found & fixed this iteration): In server.py the compact-format branch of _parse_person_line was introduced ABOVE the separator fallback. It anchors on DD.MM.YYYY via _DOB_RE and takes everything before the DOB as the name — for inputs like 'John | 01.01.2000 | +380' the character just before the DOB was ' | ' whose trailing '|' was NOT in the .strip(' \\t-–—:') strip set, so name became 'John |'. Reproduction: `python -c 'from server import _parse_people; print(_parse_people(\"John | 01.01.2000 | +380\"))'` returned `[{name: 'John |', dob: '01.01.2000'}]`. Fix: expanded strip set to `' \\t-–—:|,'` (server.py:414). Verified by re-running pytest — 8 prior failures cleared, all 72 tests green. No other issues found."
+}

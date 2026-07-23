@@ -1,0 +1,64 @@
+{
+  "summary": "Backend verification of the Jan-2026 spec change: (1) _build_message now appends just '<NAME> <DOB>' with no 'ФИО:' prefix, matching the row format of the base list per the operator's screenshot; (2) GROUP_INTERVAL_SEC dropped 1.2→0.3 in server.py; (3) new helper server._resolve_input_users() is called ONCE in bot._run_pipeline before the group loop and its result ('invite_peers') is reused across every iteration; (4) _invite_filtered_users is now dual-mode — accepts raw User objects OR pre-resolved InputPeers. All 118 pytest cases pass; two prior test files (test_helpers.py, test_bot_and_spec.py) were updated to the new spec as instructed. Bot @Botemanormbot polling is fresh; /api/ and /api/telegram/accounts both respond 200 via the public URL.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "bot.py:512 (BTN_MESSAGE handler user-facing hint)", "issue": "The reply text still tells the user: 'в конец бот автоматически добавит ФИО: <NAME> <DOB>' — but the bot now appends '<NAME> <DOB>' WITHOUT the 'ФИО:' prefix. Stale user-facing help text. Not a functional break, but confusing to the operator."},
+      {"endpoint": "server.py", "issue": "Still 776 lines (>700 threshold) and still uses deprecated @app.on_event('startup'/'shutdown'). Same finding as iteration_7/8."},
+      {"endpoint": "asyncio task destruction", "issue": "supervisor backend.err.log shows 'Task was destroyed but it is pending!' (asyncio.ERROR) — likely bot polling task retained across a reload. Non-fatal but noisy."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "verifications": {
+    "build_message_new_format": "PASS — output = 'BASE\\n\\n<NAME> <DOB>' with no 'ФИО' anywhere",
+    "build_message_hi_yurgaev_exact": "'Hi\\n\\nЮРГАЕВ ЕГОР ЕГОРОВИЧ 06.09.1974' ✓",
+    "build_message_row_format_match": "endswith 'ЮРГАЕВ ЕГОР ЕГОРОВИЧ 06.09.1974' and NO 'ФИО' in output ✓",
+    "build_message_none_person": "returns base unchanged ✓",
+    "build_message_no_fio_variants": "'ФИО:' and 'ФИО ' and 'ФИО' all absent from every tested output",
+    "server_GROUP_INTERVAL_SEC": 0.3,
+    "bot_run_pipeline_sleep": "asyncio.sleep(0.3) present, asyncio.sleep(1.2) removed",
+    "_resolve_input_users_exists": true,
+    "_resolve_input_users_is_coroutine": true,
+    "_resolve_input_users_signature_params": ["c", "users", "task_id"],
+    "bot_imports_resolve_input_users": true,
+    "pipeline_calls_resolve_before_loop": "resolve_pos < loop_pos ✓ — 'invite_peers = await _resolve_input_users(c, filtered, task_id)' happens outside the for-loop",
+    "invite_filtered_users_dual_mode": "server._invite_filtered_users source contains 'hasattr(filtered_users[0], \"user_id\")' fast-path AND falls back to _resolve_input_users ✓",
+    "no_FIO_in_output_builder_code": "docstring stripped; return statement contains only '{person[name]} {person[dob]}' — no 'ФИО' ✓",
+    "bot_module_imports_cleanly": true,
+    "build_dispatcher_ok": true,
+    "polling_logs_fresh": "2026-07-22 09:24:22 - aiogram.dispatcher - INFO - Run polling for bot @Botemanormbot id=8849939745 - 'Hakerbliyha'",
+    "api_root_status": 200,
+    "api_accounts_status": 200,
+    "pytest_total": "118 passed, 0 failed (serial run); parallel run had 1 unrelated flaky http-timing failure in test_bot_ui_v2::test_accounts_get_returns_list, passes on retry"
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_speed_and_message_format.py",
+    "/app/backend/tests/test_helpers.py",
+    "/app/backend/tests/test_bot_and_spec.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "bot.py:512 — update the user-facing hint in the BTN_MESSAGE handler: replace 'в конец бот автоматически добавит ФИО: <NAME> <DOB>' with 'в конец бот автоматически добавит строку <NAME> <DOB> (без префикса ФИО, чтобы визуально совпадать с рядами списка)'. Stale after the format change.",
+    "bot.py:6 module docstring & bot.py:741 error-message action-item from iteration_8 are still open (cosmetic).",
+    "server.py — split into router / tg_flow / people_parser modules (still 776 lines).",
+    "server.py — migrate deprecated @app.on_event('startup'/'shutdown') to FastAPI lifespan handlers.",
+    "Investigate the noisy 'Task was destroyed but it is pending!' asyncio warning in backend.err.log at supervisor reload — likely _bot_task not being awaited to completion during shutdown."
+  ],
+  "critical_code_review_comments": [
+    "The stale reply text on bot.py:512 is USER-facing and directly contradicts the actual bot behaviour after this spec change. Should be updated in the same commit as the format change to keep docs & code in sync.",
+    "Fast-path detection in _invite_filtered_users relies on hasattr(users[0], 'user_id'). Fine for now, but a hardened alternative would be isinstance(users[0], types.InputPeerUser). Minor.",
+    "GROUP_INTERVAL_SEC = 0.3 combined with typical MTProto RPC latency should meet the ~4-5s/group target, but there are still ~5 sequential RPC round-trips per group (Create → Invite → CheckUsername → UpdateUsername → EditPhoto → SendMessage). Further wins are possible by uploading the avatar file ONCE outside the loop (currently _apply_avatar re-uploads the local file for every group)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_speed_and_message_format.py (NEW file, 6 test classes / 15 test cases covering (a)-(d) of _build_message, GROUP_INTERVAL_SEC, _resolve_input_users existence + placement, _invite_filtered_users dual-mode, and import regression)",
+    "/app/backend/tests/test_helpers.py (TestBuildMessage: renamed test_with_person_appends_fio_single_line -> test_with_person_appends_name_dob_single_line; expected output changed from 'ФИО: Ivan Petrov 01.01.2000' to 'Ivan Petrov 01.01.2000'; added explicit 'ФИО' NOT in out assertion)",
+    "/app/backend/tests/test_bot_and_spec.py (TestBuildMessageNewFormat: renamed test_appends_single_line_fio -> test_appends_single_line_name_dob; expected output changed to no-'ФИО:' format; added test_matches_list_row_format and test_yurgaev_exact_from_spec cases exactly matching spec (a)-(d))"
+  ],
+  "success_rate": {"backend": "100% (118/118 pytest, serial)", "frontend": "N/A (skipped per request)"},
+  "test_credentials": "N/A — persistence tests use throwaway user_ids/phones cleaned up in teardown.",
+  "seed_data_creation": "None new — reused ephemeral Mongo cleanup pattern from iteration_7/8.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Jan-2026 speed & format changes are verified. _build_message signature unchanged: (base_text, person). Output is exactly `f'{base_text}\\n\\n{person[name]} {person[dob]}'`; no 'ФИО' prefix in any output. server.GROUP_INTERVAL_SEC == 0.3 and bot._run_pipeline uses asyncio.sleep(0.3) between groups. server._resolve_input_users(client, users, task_id) resolves InputPeers once; bot._run_pipeline stores the result in a variable named 'invite_peers' BEFORE the for-loop and passes it into _invite_filtered_users on every iteration. server._invite_filtered_users is dual-mode: fast path is `if filtered_users and hasattr(filtered_users[0], 'user_id')`. The old iteration_8 minor issues (bot.py:6 docstring, bot.py:741 label, server.py size, on_event deprecation) are still open. New iteration_9 minor: bot.py:512 hint text is now stale.",
+  "rca of the issue": "Not a bug — this iteration is a spec + speed change verification. The two test-side edits (test_helpers.py + test_bot_and_spec.py) were required per the review request because the previous iteration hardcoded the 'ФИО:' prefix in expected outputs; per the operator's screenshot the appended line must match the plain-row format of the surrounding list. No code changes were needed on the app side — server.py + bot.py already implement the new spec."
+}

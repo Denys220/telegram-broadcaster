@@ -1,0 +1,263 @@
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600;9..40,700&family=DM+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+    --bg:            #FFF1F3;     /* blush */
+    --bg-2:          #FBE0E4;     /* rose milk */
+    --surface:       #FFFFFF;     /* clean card */
+    --surface-tint:  #FFF6F8;
+    --border:        #F5C9D2;
+    --border-strong: #EBA6B4;
+    --fg:            #2A1D22;     /* warm near-black for readability */
+    --fg-soft:       #6B5058;
+    --muted:         #A98590;
+    --primary:       #E85A8A;     /* rose */
+    --primary-2:     #F394B4;
+    --accent:        #F5C36A;     /* honey */
+    --success:       #5AB682;
+    --warn:          #E5A05A;
+    --error:         #E86A6A;
+}
+
+html, body {
+    background-color: var(--bg);
+    color: var(--fg);
+    margin: 0;
+    min-height: 100vh;
+}
+#root { min-height: 100vh; background: transparent; position: relative; z-index: 0; }
+
+body {
+    font-family: 'DM Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+/* soft ambient blobs on top of tigers image, tinted pink */
+body::before {
+    content: "";
+    position: fixed; inset: 0; pointer-events: none; z-index: -1;
+    background:
+        radial-gradient(circle at 15% 15%, rgba(255,183,203,0.55) 0%, transparent 45%),
+        radial-gradient(circle at 85% 20%, rgba(255,209,220,0.5) 0%, transparent 42%),
+        radial-gradient(circle at 60% 90%, rgba(255,225,232,0.65) 0%, transparent 50%);
+}
+
+::selection { background: var(--primary); color: #fff; }
+
+.font-serif-display { font-family: 'Fraunces', ui-serif, Georgia, serif; font-optical-sizing: auto; }
+.font-mono, code, pre { font-family: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+.label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.section-title {
+    font-family: 'Fraunces', serif;
+    font-weight: 500;
+    color: var(--fg);
+    letter-spacing: -0.01em;
+}
+
+/* form fields — soft rounded, warm */
+.field {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--fg);
+    padding: 12px 16px;
+    font-family: 'DM Sans', system-ui, sans-serif;
+    font-size: 14px;
+    outline: none;
+    border-radius: 14px;
+    transition: border-color 160ms ease, box-shadow 200ms ease, background-color 160ms ease;
+}
+.field::placeholder { color: #C6A9B1; }
+.field:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 4px rgba(232,90,138,0.14);
+    background: #fff;
+}
+textarea.field { line-height: 1.55; }
+
+/* buttons — pill, warm */
+.btn {
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--fg);
+    padding: 10px 18px;
+    font-family: 'DM Sans', system-ui, sans-serif;
+    font-size: 13px;
+    letter-spacing: 0.01em;
+    font-weight: 500;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 100ms ease, box-shadow 200ms ease;
+}
+.btn:hover:not(:disabled) { background: var(--surface-tint); border-color: var(--primary); box-shadow: 0 4px 14px rgba(232,90,138,0.12); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-ghost { background: transparent; border-color: transparent; color: var(--fg-soft); }
+.btn-ghost:hover:not(:disabled) { background: rgba(232,90,138,0.08); color: var(--primary); box-shadow: none; }
+
+.btn-primary {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+    box-shadow: 0 6px 18px rgba(232,90,138,0.22);
+}
+.btn-primary:hover:not(:disabled) { background: #DD497B; border-color: #DD497B; box-shadow: 0 8px 22px rgba(232,90,138,0.3); }
+
+/* the big execute button */
+.btn-execute {
+    display: block;
+    width: 100%;
+    background: linear-gradient(135deg, #F79FBB 0%, #E85A8A 55%, #DD497B 100%);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.4);
+    box-shadow:
+        inset 0 1px 0 rgba(255,255,255,0.35),
+        0 12px 32px rgba(232,90,138,0.35);
+    padding: 22px 28px;
+    font-family: 'Fraunces', serif;
+    font-size: 20px;
+    letter-spacing: 0.005em;
+    font-weight: 500;
+    cursor: pointer;
+    border-radius: 22px;
+    transition: transform 120ms ease, box-shadow 200ms ease, filter 200ms ease;
+}
+.btn-execute:hover:not(:disabled) { filter: brightness(1.03); box-shadow: inset 0 1px 0 rgba(255,255,255,0.4), 0 16px 40px rgba(232,90,138,0.42); }
+.btn-execute:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 6px 18px rgba(232,90,138,0.35); }
+.btn-execute:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.panel {
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,0.82);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-radius: 24px;
+}
+.panel + .panel { margin-top: 18px; }
+
+.step-header {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    padding: 20px 28px 12px;
+    border-bottom: 1px dashed var(--border);
+}
+.step-num {
+    font-family: 'DM Mono', monospace;
+    color: var(--primary);
+    font-size: 11px;
+    letter-spacing: 0.24em;
+    font-weight: 500;
+    text-transform: uppercase;
+}
+.step-title {
+    font-family: 'Fraunces', serif;
+    font-size: 22px;
+    font-weight: 500;
+    color: var(--fg);
+    letter-spacing: -0.01em;
+}
+
+/* logs panel — soft cream */
+.log-panel {
+    background: linear-gradient(180deg, #FFFBFC 0%, #FFF3F6 100%);
+    border-radius: 20px;
+    border: 1px solid var(--border);
+}
+
+.log-line { font-family: 'DM Mono', monospace; font-size: 12px; line-height: 1.65; }
+.log-t { color: #C4A0AB; }
+.log-ok { color: #3E8F65; }
+.log-err { color: #C94747; }
+.log-warn { color: #C67736; }
+.log-info { color: var(--fg-soft); }
+
+@keyframes blink { 0%, 60% { opacity: 1 } 61%, 100% { opacity: 0 } }
+.cursor-blink::after {
+    content: "•";
+    color: var(--primary);
+    animation: blink 1.1s steps(1) infinite;
+    margin-left: 6px;
+}
+
+@keyframes slideUp {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.log-anim { animation: slideUp 220ms ease-out; }
+
+/* account chip */
+.acc-chip {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 8px 14px 8px 10px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: border-color 160ms ease, background-color 160ms ease, box-shadow 200ms ease;
+}
+.acc-chip:hover { border-color: var(--primary); box-shadow: 0 4px 14px rgba(232,90,138,0.12); }
+.acc-chip.active {
+    background: linear-gradient(135deg, rgba(247,159,187,0.25), rgba(232,90,138,0.15));
+    border-color: var(--primary);
+    box-shadow: 0 6px 18px rgba(232,90,138,0.18);
+}
+.acc-dot {
+    width: 8px; height: 8px; border-radius: 999px;
+    background: var(--muted);
+}
+.acc-dot.on { background: var(--success); box-shadow: 0 0 0 3px rgba(90,182,130,0.18); }
+
+.avatar-circle {
+    width: 34px; height: 34px; border-radius: 999px;
+    background: linear-gradient(135deg, #F79FBB, #E85A8A);
+    color: #fff; display: inline-flex; align-items: center; justify-content: center;
+    font-family: 'Fraunces', serif; font-weight: 500; font-size: 14px;
+}
+
+.divider-x { border-bottom: 1px dashed var(--border); }
+.container-soft { padding: 32px; }
+
+@layer base {
+    :root {
+        --background: 350 100% 97%;
+        --foreground: 340 22% 15%;
+        --card: 0 0% 100%;
+        --card-foreground: 340 22% 15%;
+        --popover: 0 0% 100%;
+        --popover-foreground: 340 22% 15%;
+        --primary: 335 74% 63%;
+        --primary-foreground: 0 0% 100%;
+        --secondary: 350 70% 92%;
+        --secondary-foreground: 340 22% 15%;
+        --muted: 350 40% 90%;
+        --muted-foreground: 340 15% 40%;
+        --accent: 40 85% 68%;
+        --accent-foreground: 340 22% 15%;
+        --destructive: 0 70% 55%;
+        --destructive-foreground: 0 0% 100%;
+        --border: 345 40% 85%;
+        --input: 345 40% 85%;
+        --ring: 335 74% 63%;
+        --chart-1: 335 74% 63%;
+        --chart-2: 40 85% 68%;
+        --chart-3: 155 40% 55%;
+        --chart-4: 350 60% 80%;
+        --chart-5: 20 70% 65%;
+        --radius: 1rem;
+    }
+}

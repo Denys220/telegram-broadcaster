@@ -1,0 +1,69 @@
+{
+  "summary": "Backend verification of dashboard UX v3 in /app/backend/bot.py — the reference-photo labels 'Импортирование / Инвайтинг' were reverted to 8 functional buttons ('⚙️ Настройки групп', '💬 Текст сообщения', '👥 Список людей', '🖼 Аватар групп', '👤 Аккаунт', '📊 Статистика', '🚀 Создать группы', '❓ Помощь') in a 4x2 layout, with new inline sub-menus groups_menu_kb() and run_menu_kb(has_pending). Iteration_7 tests that hardcoded the old labels were updated to the new spec (correct action per the review request). Full backend suite is green at 100/100. Bot @Botemanormbot polling is fresh after latest restart. /api/ and /api/telegram/accounts respond 200 through the public URL.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "bot.py:741 (_run_pipeline error message)", "issue": "Error message still says «Инвайтинг → ▶️ Продолжить», but the button 'Инвайтинг' no longer exists in the UI. Users will not find that button. Should be updated to «🚀 Создать группы» → «▶️ Продолжить»."},
+      {"endpoint": "bot.py:6 (module docstring)", "issue": "Top-of-file docstring header still describes the v2 button set '(Импортирование · Инвайтинг · Статистика · Аккаунт · Помощь)'. Cosmetic — no functional impact — but stale documentation."},
+      {"endpoint": "server.py", "issue": "server.py is still 761 lines (>700 threshold) and still uses @app.on_event('startup'/'shutdown') which is deprecated in FastAPI. Migrate to lifespan handlers. Same finding as iteration_7."},
+      {"endpoint": "bot.py::_start_pipeline", "issue": "asyncio.create_task() for _run_pipeline is still fire-and-forget without keeping a strong reference. Same finding as iteration_7 — recommend storing tasks in a module-level dict keyed by (user_id, phone)."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "verifications": {
+    "bot_module_imports_and_build_dispatcher_ok": true,
+    "polling_logs_fresh": "2026-07-22 08:29:32 - aiogram.dispatcher - INFO - Run polling for bot @Botemanormbot id=8849939745 - 'Hakerbliyha'",
+    "welcome_text_labels_ok": true,
+    "main_kb_button_layout": [
+      ["⚙️ Настройки групп", "💬 Текст сообщения"],
+      ["👥 Список людей", "🖼 Аватар групп"],
+      ["👤 Аккаунт", "📊 Статистика"],
+      ["🚀 Создать группы", "❓ Помощь"]
+    ],
+    "old_labels_not_in_bot_py_source": true,
+    "groups_menu_kb_callbacks": ["grp:count", "grp:name", "grp:username", "grp:preview"],
+    "run_menu_kb_pending": ["run:resume", "run:fresh"],
+    "run_menu_kb_no_pending": ["run:fresh"],
+    "account_menu_kb_callbacks": ["acc:connect", "acc:disconnect"],
+    "help_handler_references_new_labels_only": true,
+    "state_persistence_signatures_unchanged": true,
+    "mongo_persistence_and_isolation": true,
+    "auto_remove_prev_account": true,
+    "checkpoint_cycle": true,
+    "resume_does_not_clear_checkpoint": true,
+    "stats_bump_and_read": true,
+    "api_root_status": 200,
+    "api_accounts_status": 200,
+    "pytest_total": "100 passed, 0 failed"
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_bot_ui_v2.py",
+    "/app/backend/tests/test_bot_and_spec.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "bot.py:741 — replace the stale button reference in _run_pipeline's error message ('«Инвайтинг» → «▶️ Продолжить»') with the new label ('«🚀 Создать группы» → «▶️ Продолжить»').",
+    "bot.py:6 — refresh the module docstring header to reflect the 8 v3 buttons instead of the old 5.",
+    "server.py — migrate @app.on_event('startup'/'shutdown') to FastAPI lifespan handlers (still emitting DeprecationWarning at pytest time).",
+    "bot.py::_start_pipeline — retain a strong reference to the background pipeline task (still open from iteration_7).",
+    "server.py — split into router / tg_flow / people_parser modules (still 761 lines, unchanged from iteration_7)."
+  ],
+  "critical_code_review_comments": [
+    "bot.py:741 references a button label 'Инвайтинг' that no longer exists on the keyboard — the user will read the error message and cannot locate the button. Rename to «🚀 Создать группы».",
+    "bot.py module docstring (line 6) still lists the v2 label set; leaves future maintainers with a wrong mental model.",
+    "Deprecation-warning noise from server.py's on_event handlers pollutes every pytest run — trivial migration to FastAPI lifespan handlers.",
+    "bot.py still imports many private helpers (_apply_avatar, _assign_public_username, ...) from server.py — extract into a shared tg_ops module (unchanged from iteration_7).",
+    "No MongoDB indexes on {user_id, phone} for task_checkpoints or {user_id, date} for daily_stats — will do collection scans as users grow (unchanged from iteration_7)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_bot_ui_v2.py (updated TestMainKeyboard to 8-button 4x2 layout, replaced TestInviteMenuKb with TestSubMenuKeyboards covering groups_menu_kb / run_menu_kb / account_menu_kb, added 'old labels absent' and 'help handler references new labels' assertions, fixed REACT_APP_BACKEND_URL resolution to read from /app/frontend/.env when env-var is absent, updated cb_invite -> cb_run doc string in resume-branch test)",
+    "/app/backend/tests/test_bot_and_spec.py (test_all_documented_commands_covered — replaced BTN_IMPORT/BTN_INVITE tokens with BTN_GROUPS/BTN_MESSAGE/BTN_PEOPLE/BTN_AVATAR/BTN_RUN and 'inv:' with 'grp:'/'run:' plus the new sub-actions count/name/username/preview)"
+  ],
+  "success_rate": {"backend": "100% (100/100 pytest)", "frontend": "N/A (skipped per request)"},
+  "test_credentials": "N/A — persistence tests use throwaway user_ids (10101, 20202, 30303, 303, 555, 999999999) and phones (+79000000091/92, +79000000003). All test data cleaned up in teardown_method().",
+  "seed_data_creation": "Ephemeral only — user_state / credentials / task_checkpoints / daily_stats docs are inserted then deleted inside teardown. A temporary fake session file /app/backend/sessions/79000000091.session is written and removed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Dashboard UX v3 for bot.py is fully verified. main_kb() is exactly [[⚙️ Настройки групп, 💬 Текст сообщения], [👥 Список людей, 🖼 Аватар групп], [👤 Аккаунт, 📊 Статистика], [🚀 Создать группы, ❓ Помощь]] (4x2). Sub-menus: groups_menu_kb() has grp:{count,name,username,preview}, run_menu_kb(True) has run:resume+run:fresh, run_menu_kb(False) has only run:fresh, account_menu_kb() has acc:{connect,disconnect}. The v2 keyboard builder invite_menu_kb has been REMOVED — do not reference it in future tests. All state-persistence functions (get_user_state, set_config, save_checkpoint, get_checkpoint, clear_checkpoint, _forget_account, stats_bump_invited, stats_today) retain their iteration_7 signatures. Two stale references to the old 'Инвайтинг' label remain in bot.py (line 6 docstring; line 741 error message) — reported as minor issues, no regression. Motor client still requires a persistent event loop for unit tests — test_bot_ui_v2.py monkey-patches asyncio.run to use one shared loop.",
+  "rca of the issue": "N/A — this iteration is a feature verification, not a bug fix. Test-side changes required: (1) test_bot_ui_v2.py assertions that hardcoded the v2 5-button layout were updated to the new 4x2 8-button layout per the review request's explicit instruction; (2) TestInviteMenuKb was replaced with TestSubMenuKeyboards covering the three new inline sub-menus; (3) test_bot_and_spec.py::test_all_documented_commands_covered token list was updated to reference the v3 BTN_* names and the split callback prefixes (grp: / run: instead of inv:)."
+}

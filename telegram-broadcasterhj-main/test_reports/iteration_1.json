@@ -1,0 +1,47 @@
+{
+  "summary": "Backend: 8/8 pytest tests PASSED (root, status, credentials save+status, send-code graceful failure, verify-code without send-code returns 400, execute-without-auth returns 401, task not-found returns 404). Frontend: all 11 required data-testid elements present; execute-btn correctly disabled when unauthenticated; save-creds flow works and 'Send verification code' button appears; status card still reads 'no account connected'. PHONE-STRIPPING PREVIEW HAS A CRITICAL BUG — DOB is also being stripped.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/telegram/send-code", "issue": "Telethon call takes ~4s to reach the Telegram servers and reject. Endpoint handles the ApiIdInvalidError and returns a proper 4xx JSON — no server crash. Behaviour matches spec."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "App.js stripPhones() (line ~10)",
+        "issue": "Regex /\\+?[\\d][\\d\\s\\-().]{6,}/g also matches DOB tokens like '01.01.2000' (they contain only digits/dots and length ≥ 7). As a result the preview strips the DOB together with the phone. For input 'John Smith | 01.01.2000 | +380123456789' the preview shows only 'John Smith' instead of the spec-required 'John Smith | 01.01.2000'. Phone stripping itself works (no phone leakage), but DOB loss is a spec violation. NOTE: backend _parse_people splits by '|' and reads parts[1] verbatim, so the DOB is preserved in the actual sent message — this bug is UI-preview only.",
+        "selector": "[data-testid=people-preview-0]",
+        "priority": "HIGH"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_tg_automation.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Fix stripPhones() so it does NOT strip DOB. Recommended approach: since the format is 'Name | DOB | Phone', split on '|' and only strip the 3rd (and any further) segment(s), OR tighten the regex to require 7+ CONSECUTIVE digits (e.g. /\\+?\\d(?:[\\s\\-().]?\\d){6,}/g will still match phones but not '01.01.2000' because DOB has letters-free but the digit-run breaker allows only 1 separator per digit — still risky). Cleanest fix: parse into segments by '|', drop segment index >= 2, keep segments 0 and 1 as-is."
+  ],
+  "critical_code_review_comments": [
+    "stripPhones() regex is too broad — matches any 7+ char token composed of digits, dots, spaces, dashes, parens. That happens to include most DOB formats (01.01.2000, 01-01-2000). Should be scoped to the phone column.",
+    "server.py stores api_hash in Mongo in plain text — acceptable for a demo but should be noted as a security concern for production.",
+    "send_code raises HTTPException on ApiIdInvalidError but does NOT catch generic errors.RPCError / auth key errors — a broader except block would give a friendlier message. Not blocking.",
+    "_get_client persists TelegramClient in-memory globals; there is no cleanup on client failure paths (e.g. if connect() throws after clients[phone] set). Currently connect() is called BEFORE assignment to clients[phone], so this is fine.",
+    "Frontend: BACKEND_URL is read once at module scope — fine. No loading spinner surfaces in the status card while checkStatus() runs; low priority.",
+    "CORS is wildcard (allow_credentials=True with '*') — FastAPI/Starlette will send Access-Control-Allow-Origin: * with credentials which browsers reject. Not exercised in this test since no cookie auth, but flag it."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_tg_automation.py (created)",
+    "/app/test_reports/pytest/pytest_results.xml (generated)"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "~91% (10/11 checks pass; DOB-strip bug fails 1 assertion)"},
+  "test_credentials": "None required — Telegram real-login not exercised per instructions.",
+  "seed_data_creation": "Mongo collection 'credentials' will have entries for +380111111111 and +380222222222 (api_id=12345, api_hash=dummyhashfortest…) after backend tests run. Non-destructive.",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "After main agent fixes stripPhones(), re-run the frontend section of this test: fill people-textarea with 'John Smith | 01.01.2000 | +380123456789' and assert people-preview-0 contains BOTH 'John Smith' AND '01.01.2000' but NOT '+380123456789' / '380123456789'. Backend pytest suite in /app/backend/tests/test_tg_automation.py is stable and can be re-run for regression.",
+  "rca of the issue": "Frontend stripPhones() uses /\\+?[\\d][\\d\\s\\-().]{6,}/g which matches any 7+ char run of digits/space/dash/dot/paren starting with an optional + and a digit. DOB 01.01.2000 (10 chars, only digits and dots) is a valid match, so it gets erased. The subsequent '|\\s*|' collapse and trailing-pipe strip then leave only the name. Reproduction: on the deployed frontend, replace the default people-textarea content with a single line 'John Smith | 01.01.2000 | +380123456789' and observe [data-testid=people-preview-0] shows only 'John Smith'. Mitigation: split by '|' and only sanitize columns at index >=2, e.g. line.split('|').map((seg,i)=> i>=2 ? seg.replace(/./g,'') : seg).slice(0,2).join('|').replace(/\\|\\s*$/,'')."
+}

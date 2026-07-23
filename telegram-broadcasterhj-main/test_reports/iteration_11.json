@@ -1,0 +1,106 @@
+{
+  "summary": "Iteration-11 backend verification of ACROSS-group parallelism via _create_groups_batch. Confirmed: (1) server.BATCH_CONCURRENCY reads from os.environ.get('BATCH_CONCURRENCY','5') and defaults to 5; (2) server._create_groups_batch coroutine exists with expected signature (c, params, invite_peers, people, uploaded_photo, task_id, start_idx, already_done, on_start, on_done, concurrency); (3) its source uses asyncio.Semaphore + asyncio.gather + _process_group_fast; (4) bot._run_pipeline no longer contains the legacy `for i in range(start_idx, params.group_count)` loop — it calls _create_groups_batch(...) exactly ONCE and writes `completed_indices=` in save_checkpoint; (5) on-resume it reads prior completed_indices via get_checkpoint; (6) end-to-end concurrency proof — 20 groups × 100ms per-group with concurrency=5 completes in <2.0s (bounded lower by 4-wave math at ~0.4s) confirming ~5x parallelism vs 2.0s+ sequential baseline; (7) already_done=[1,3,5,7,9] with group_count=10 schedules exactly 5 fresh tasks (indices 2,4,6,8,10) and never invokes _process_group_fast on skipped indices; (8) error handling — a task raising RuntimeError('boom') does NOT cancel siblings; returned (completed, errors_by_idx) contains {1,3} + {2: RuntimeError('boom')}; (9) progress on_start/on_done async callbacks fire for every scheduled task; (10) regressions clean: server.GROUP_INTERVAL_SEC still 0.3, _process_group_fast signature unchanged, _upload_avatar_once/_apply_avatar_cached present, _build_message still has no ФИО prefix; (11) supervisor logs show fresh aiogram polling after restart; (12) full pytest suite 162 PASSED (0 failed) — 23 new tests in test_batch_parallel.py + 5 legacy tests updated (test_fast_pipeline::TestBotRunPipelineSource and test_speed_and_message_format::TestResolveInputUsersHelper/TestGroupIntervalTuning) per the agent-to-agent context note because they hardcoded the pre-iteration-11 sequential architecture (`for i in range(start_idx, params.group_count)` no longer exists).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "server.py", "issue": "Grown to 899 lines (was 859 in iter-10). Still >700 threshold — recommend split into router / tg_flow / people_parser modules."},
+      {"endpoint": "server.py:865,876", "issue": "Deprecated @app.on_event('startup'/'shutdown') still present — migrate to FastAPI lifespan handlers (open since iteration_7)."},
+      {"endpoint": "asyncio background task", "issue": "'Task was destroyed but it is pending!' warning on supervisor reload (open since iteration_9). Non-fatal but noisy."},
+      {"endpoint": "server._create_groups_batch", "issue": "`on_start` callback fires INSIDE the semaphore — so it's called only when a task actually starts executing (queued tasks don't get on_start until they leave the wait). This is likely intentional (it reflects actual scheduling), but the docstring doesn't say so. Consider documenting or moving on_start outside the `async with sem:` block if the caller expects `on_start` to mean 'was queued'."},
+      {"endpoint": "bot._run_pipeline (on_done callback)", "issue": "on_done only sends '✅ idx/total' on success. On error it silently updates errors_by_idx without any user-visible message until the batch completes. Consider adding a warn-style per-error message so the operator sees failures streaming in during long batches."},
+      {"endpoint": "bot.py:512", "issue": "Stale hint text still references 'ФИО: <NAME> <DOB>' prefix (open since iteration_9). Cosmetic mismatch — actual message has no prefix."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "verifications": {
+    "batch_concurrency_constant": {
+      "exists": true,
+      "reads_from_env_var_BATCH_CONCURRENCY": true,
+      "default_is_5": true,
+      "bot_imports_it": true
+    },
+    "create_groups_batch_signature": {
+      "coroutine_exists": true,
+      "params_present": ["c", "params", "invite_peers", "people", "uploaded_photo", "task_id", "start_idx", "already_done", "on_start", "on_done", "concurrency"],
+      "bot_imports_it": true
+    },
+    "create_groups_batch_source": {
+      "uses_asyncio_Semaphore": true,
+      "uses_asyncio_gather": true,
+      "calls_process_group_fast": true
+    },
+    "run_pipeline_source": {
+      "no_sequential_for_loop_over_groups": true,
+      "calls_create_groups_batch_exactly_once": true,
+      "writes_completed_indices_in_checkpoint": true,
+      "reads_prior_completed_indices_on_resume": true
+    },
+    "concurrency_proof": {
+      "config": "20 groups × 100ms per _process_group_fast, concurrency=5",
+      "elapsed_seconds_measured_lt_2s": true,
+      "sequential_baseline_would_be_2s_or_more": true,
+      "completed_indices": "1..20",
+      "errors": {}
+    },
+    "already_done_skip": {
+      "scenario": "group_count=10, already_done=[1,3,5,7,9]",
+      "scheduled_tasks_count": 5,
+      "scheduled_indices": [2, 4, 6, 8, 10],
+      "no_skipped_index_was_invoked": true
+    },
+    "error_handling": {
+      "scenario": "3 tasks, idx=2 raises RuntimeError('boom')",
+      "siblings_finished_naturally": true,
+      "completed": [1, 3],
+      "errors_by_idx": "{2: RuntimeError('boom')}"
+    },
+    "progress_callbacks": {
+      "on_start_fired_for_all_scheduled": true,
+      "on_done_fired_for_all_scheduled": true
+    },
+    "regression": {
+      "GROUP_INTERVAL_SEC": 0.3,
+      "_process_group_fast_signature_unchanged": true,
+      "_upload_avatar_once_still_exists": true,
+      "_apply_avatar_cached_still_exists": true,
+      "_build_message_no_FIO_prefix": true
+    },
+    "supervisor_polling_fresh": "2026-07-22 11:09:41 - aiogram.dispatcher - INFO - Run polling for bot @Botemanormbot id=8849939745",
+    "api_root_status": 200,
+    "pytest_total": "162 passed, 0 failed (139 pre-existing + 23 new in test_batch_parallel.py; 5 legacy tests updated per agent-to-agent context note)"
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_batch_parallel.py",
+    "/app/backend/tests/test_fast_pipeline.py",
+    "/app/backend/tests/test_speed_and_message_format.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "server.py — split into router / tg_flow / people_parser modules (now 899 lines).",
+    "Migrate deprecated @app.on_event('startup'/'shutdown') to FastAPI lifespan handlers.",
+    "Address 'Task was destroyed but it is pending!' asyncio warning at supervisor reload.",
+    "bot.py:512 — update stale hint text that references 'ФИО:' prefix.",
+    "Optional UX: in bot._run_pipeline's on_done callback, stream error notifications to the operator during long batches (not only at the end).",
+    "Optional: document _create_groups_batch's on_start semantics ('fires when task acquires semaphore, not when queued')."
+  ],
+  "critical_code_review_comments": [
+    "_create_groups_batch design is clean: bounded concurrency via asyncio.Semaphore, exceptions swallowed per-task (with return_exceptions=True on the outer gather as a belt-and-suspenders), so one failing group cannot cancel siblings — exactly what the checkpoint / resume semantics need.",
+    "completed_lock (asyncio.Lock) around `completed.append(idx)` is technically unnecessary in single-event-loop asyncio (list.append is atomic under GIL and there's no await between mutations), but it's harmless and makes the concurrency intent explicit — acceptable.",
+    "The resume-path reads `completed_indices` from get_checkpoint and passes it as `already_done` to _create_groups_batch, and after the batch the union `sorted(set(already_done) | set(completed))` is saved as the new `completed_indices`. This correctly handles interleaved partial failures across multiple runs.",
+    "`start_idx=0` is now effectively vestigial in bot._run_pipeline — the batch call always passes start_idx=0 and relies entirely on `already_done` for skip semantics. Consider removing start_idx from the bot._run_pipeline signature in a follow-up (checkpoint's `next_index` is still written on error though, so keep that path).",
+    "In on_start / on_done, the callbacks are awaited synchronously inside `_one`. If a user-provided callback is slow, it will hold the semaphore slot open longer than the actual _process_group_fast call. Acceptable for the current bot's on_start (no-op) / on_done (single bot.send_message), but worth noting for future callback authors.",
+    "server.py has grown to 899 lines. When it exceeds ~1000, MongoDB-style split (models.py / rpc_helpers.py / pipeline.py / router.py) becomes maintenance-critical."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_batch_parallel.py (NEW — 23 tests across 8 classes covering constant, signature, source, run_pipeline delegation, concurrency proof, already_done skip, error handling, progress callbacks, regression).",
+    "/app/backend/tests/test_fast_pipeline.py (TestBotRunPipelineSource updated: test_calls_process_group_fast → test_calls_create_groups_batch; test_uploads_avatar_once_before_loop → test_uploads_avatar_once_before_batch; test_no_inter_group_delay updated to drop the asyncio.sleep(0) requirement — no sleep is now expected in _run_pipeline at all since the batch handles scheduling).",
+    "/app/backend/tests/test_speed_and_message_format.py (TestGroupIntervalTuning.test_bot_pipeline_sleep_is_yield_only → test_bot_pipeline_no_artificial_sleep; TestResolveInputUsersHelper.test_pipeline_resolves_once_before_loop updated to look for _create_groups_batch(..., invite_peers, ...) instead of _process_group_fast(...); test_pipeline_resolves_BEFORE_group_loop updated to compare position vs _create_groups_batch(...) rather than the removed for-loop.)"
+  ],
+  "success_rate": {"backend": "100% (162/162 pytest)", "frontend": "N/A (skipped per request)"},
+  "test_credentials": "N/A — pure unit / source-inspection / mock tests.",
+  "seed_data_creation": "None — all tests use monkeypatch to replace _process_group_fast with an in-memory async stub.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Iteration-11 architecture: bot._run_pipeline no longer loops sequentially over groups. It (1) calls _upload_avatar_once ONCE, (2) reads previous completed_indices from get_checkpoint into `already_done`, (3) makes a single call to server._create_groups_batch(c, params, invite_peers, people, uploaded_photo, task_id, start_idx=0, already_done=already_done, on_start=..., on_done=..., concurrency=BATCH_CONCURRENCY). _create_groups_batch fans out `_process_group_fast(c, idx, ...)` tasks for every idx in range(1, group_count+1) that is NOT in already_done, under an asyncio.Semaphore(concurrency). On success the returned `completed` list is UNIONed with already_done and saved as `completed_indices` on the checkpoint (sorted). On error, `next_index` = min(failed_idx) - 1 is also saved for resume. Legacy sequential path (server.GROUP_INTERVAL_SEC=0.3, server._process_group, etc.) still exists but is unused by bot.py. 5 pre-existing tests were updated to reflect the new architecture per the agent-to-agent context note. All 162 pytest cases pass. Same 4 open minor findings from iteration_10 remain (server.py size >700, on_event deprecation, task-destroyed warning, bot.py:512 stale hint), plus 2 new minor observations (on_start callback fires under-semaphore not on-enqueue; on_done doesn't stream error notifications to operator during long batches).",
+  "rca of the issue": "Not a bug — architectural change. The 3 legacy test files that referenced the removed `for i in range(start_idx, params.group_count)` loop or the now-removed direct `_process_group_fast` call in bot._run_pipeline were updated in-place to reflect the new batch delegation. New tests in test_batch_parallel.py cover every requested verification in the review request."
+}
